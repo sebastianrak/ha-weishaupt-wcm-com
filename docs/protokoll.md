@@ -65,7 +65,7 @@ Die Weboberfläche zählt Heizkreise ab 1: Buskennung 1 = „Heizkreis 2“. Sof
 | 118 | Pufferfühler B10 | 0,1 °C |
 | 138 | Laststellung | % |
 | 325 | Abgastemperatur | 0,1 °C |
-| 373 | Betriebsphase | 1 |
+| 373 | Betriebsphase (siehe unten) | 1 |
 | 466 | Kesselpumpe | 0/1 |
 | 700 | Zeit seit Wartung | 10 h |
 | 1497 / 1498 | Gasventil 1 / 2 | 0/1 |
@@ -73,6 +73,22 @@ Die Weboberfläche zählt Heizkreise ab 1: Buskennung 1 = „Heizkreis 2“. Sof
 | 3101 | Vorlauftemperatur (eSTB) | 0,1 °C |
 | 3158 | Brennerstarts | 1000 |
 | 3159 | Betriebsstunden Brenner | 100 h |
+
+Betriebsphase (373) bei WTC-G, entspricht der Info-Ebene i 10 der Weishaupt-Anleitungen (WTC 15 … 32-A; dort sind nur 0–8 beschrieben):
+
+| Wert | Bedeutung |
+|---|---|
+| 0 | Brenner aus |
+| 1 | Ruhestandskontrolle Gebläse |
+| 2 | Vorbelüftungsdrehzahl erreichen |
+| 3 | Vorbelüftung |
+| 4 | Zünddrehzahl erreichen |
+| 5 | Zündung |
+| 6 | Brenner in Betrieb |
+| 7 | Relaiskontrolle Gasventile |
+| 8 | Nachbelüftungsdrehzahl erreichen und Nachbelüftung |
+
+An einer Anlage (Softwarenummer 61491) decken sich 0, 1, 2, 6 und 8 mit Flamme und Gasventil. Dort traten zusätzlich vereinzelt 12, 13, 14 und 27 auf, jeweils für eine Abfrage; ihre Bedeutung ist nicht dokumentiert. Die Integration zeigt solche Werte als „Sonstige Phase“. Für WTC-O nennt die Anleitung eine andere, längere Liste; sie ist hier nicht umgesetzt, die Integration zeigt dort die Zahl.
 
 Fachmann (in der Weboberfläche einstellbar, hier nur gelesen): 3102 P18 Sonderniveau (°C), 3103 P20 Außenfühler-Korrektur (K), 2560 P23 Anlagenfrostschutz (0,1 °C), 31 P30 Min. VL-Soll (0,1 °C), 39 P31 Max. VL-Soll (0,1 °C), 34 P32 Schaltdifferenz (0,1 K), 323 P34 Taktsperre (min), 319 P37 / 345 P38 Max. Leistung Heizung / WW (0,1 %), 384 P52 Max. WW-Ladezeit (min).
 

@@ -29,13 +29,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: WcmConfigEntry) -> bool:
         entry.data.get(CONF_USERNAME),
         entry.data.get(CONF_PASSWORD),
     )
-    generators = [busk for busk, _ in entry.data.get(CONF_GENERATORS, [])]
+    generator_software = dict(entry.data.get(CONF_GENERATORS, []))
+    generators = list(generator_software)
     circuits = [busk for busk, _ in entry.data.get(CONF_CIRCUITS, [])]
     coordinator = WcmCoordinator(
         hass,
         entry,
         client,
-        bind_points(generators, circuits),
+        bind_points(generators, circuits, generator_software),
         entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
     )
     await coordinator.async_config_entry_first_refresh()

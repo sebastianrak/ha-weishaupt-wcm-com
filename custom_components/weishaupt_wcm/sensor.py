@@ -50,11 +50,15 @@ class WcmEnumSensor(WcmEntity, SensorEntity):
 
     def __init__(self, coordinator: WcmCoordinator, bound) -> None:
         super().__init__(coordinator, bound)
-        self._attr_options = list(bound.point.options.values())
+        point = bound.point
+        self._attr_options = list(point.options.values())
+        if point.fallback:
+            self._attr_options.append(point.fallback)
 
     @property
     def native_value(self) -> str | None:
         raw = self.raw
         if raw is None:
             return None
-        return self.bound.point.options.get(raw)
+        point = self.bound.point
+        return point.options.get(raw, point.fallback)

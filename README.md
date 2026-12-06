@@ -13,7 +13,7 @@ Lokale Anbindung von Weishaupt-Heizungen über das Kommunikationsmodul **WCM-COM
 ## Funktionen
 
 - Einrichtung komplett über die Oberfläche, mit Bus-Scan: Wärmeerzeuger und Heizkreise werden automatisch erkannt.
-- **Wärmeerzeuger (WTC-G / WTC-O):** Außen-, gedämpfte Außen-, Vorlauf-, Kessel-, Abgas- und Warmwassertemperatur, Wärmeanforderung, Laststellung, Betriebsphase, Fehlercode, Flamme, Gasventile, Kesselpumpe, Heiz-/Warmwasserbetrieb, Störung, Brennerstarts, Betriebsstunden, Zeit seit Wartung. Fachmann-Parameter (P18–P52) nur lesend als Diagnose.
+- **Wärmeerzeuger (WTC-G / WTC-O):** Außen-, gedämpfte Außen-, Vorlauf-, Kessel-, Abgas- und Warmwassertemperatur, Wärmeanforderung, Laststellung, Betriebsphase (bei WTC-G im Klartext), Fehlercode, Flamme, Gasventile, Kesselpumpe, Heiz-/Warmwasserbetrieb, Störung, Brennerstarts, Betriebsstunden, Zeit seit Wartung. Fachmann-Parameter (P18–P52) nur lesend als Diagnose.
 - **Heizkreis (WCM-FS):** Betriebsart (Auswahl), Normal-/Absenk-Raumtemperatur, Warmwasser-Sollwerte, Normal-/Absenk-Vorlaufsoll, Steilheit, Raumfrost, Sommer/Winter-Umschaltung, Vorverlegung (einstellbar); Ist- und Sollwerte, Regelvariante, Heizkreis-Typ (lesend).
 - Werte, die das eigene Gerät nicht liefert (z. B. fehlender Raumfühler), werden nicht angelegt.
 - Robust gegen die Eigenheiten des Moduls: alle Zugriffe nacheinander, Wiederholung bei „server is busy“, Nullbytes und abgeschnittenem JSON, kurze Aussetzer werden überbrückt.

@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from .const import MT_FS, MT_MS, MT_WG
+from .const import MT_FS, MT_MS, MT_WG, SW_WTC_G
 
 
 class Scope(StrEnum):
@@ -46,6 +46,9 @@ class DataPoint:
     enabled_default: bool = True
     icon: str | None = None
     options: dict[int, str] = field(default_factory=dict)
+    fallback: str | None = None  # Optionsschlüssel für Rohwerte ohne Zuordnung
+    software: frozenset[int] | None = None  # nur für diese Softwarenummern
+    not_software: frozenset[int] | None = None  # nicht für diese Softwarenummern
     min_value: float | None = None
     max_value: float | None = None
     step: float | None = None
@@ -74,6 +77,21 @@ MODE_HK = {
 }
 MODE_WW = {1: "standby", 3: "normal", 4: "setback", 11: "dhw_program", 255: "central"}
 
+# Betriebsphase der Gas-Brennwertgeräte (Info-Ebene i 10 der Weishaupt-Anleitungen
+# WTC 15 … 32-A, dort nur 0–8 dokumentiert). Andere Rohwerte -> "other".
+PHASE_WTC_G = {
+    0: "burner_off",
+    1: "fan_standstill_check",
+    2: "reaching_prepurge_speed",
+    3: "prepurge",
+    4: "reaching_ignition_speed",
+    5: "ignition",
+    6: "burner_on",
+    7: "gas_valve_relay_check",
+    8: "postpurge",
+}
+WTC_G = frozenset(SW_WTC_G)
+
 G, HK = Scope.GENERATOR, Scope.CIRCUIT
 
 DATAPOINTS: tuple[DataPoint, ...] = (
@@ -87,7 +105,9 @@ DATAPOINTS: tuple[DataPoint, ...] = (
     DataPoint(key="warmwassertemperatur", scope=G, module=MT_WG, info=14, kind=Kind.SENSOR, factor=0.1, unit=C, device_class=TEMP, state_class=MEAS),
     DataPoint(key="pufferfuehler", scope=G, module=MT_WG, info=118, kind=Kind.SENSOR, factor=0.1, unit=C, device_class=TEMP, state_class=MEAS, optional=True),
     DataPoint(key="laststellung", scope=G, module=MT_WG, info=138, kind=Kind.SENSOR, unit=PCT, state_class=MEAS, icon="mdi:fire"),
-    DataPoint(key="betriebsphase", scope=G, module=MT_WG, info=373, kind=Kind.SENSOR, icon="mdi:state-machine"),
+    # Klartext nur für WTC-G; für WTC-O ist keine geprüfte Zuordnung bekannt -> Zahl
+    DataPoint(key="betriebsphase", scope=G, module=MT_WG, info=373, kind=Kind.ENUM, icon="mdi:state-machine", options=PHASE_WTC_G, fallback="other", software=WTC_G),
+    DataPoint(key="betriebsphase", scope=G, module=MT_WG, info=373, kind=Kind.SENSOR, icon="mdi:state-machine", not_software=WTC_G),
     DataPoint(key="fehlercode", scope=G, module=MT_WG, info=1, kind=Kind.SENSOR, diagnostic=True, icon="mdi:alert-circle-outline"),
     DataPoint(key="brennerstarts", scope=G, module=MT_WG, info=3158, kind=Kind.SENSOR, factor=1000, state_class=TOTAL_INC, icon="mdi:counter"),
     DataPoint(key="betriebsstunden", scope=G, module=MT_WG, info=3159, kind=Kind.SENSOR, factor=100, unit=H, device_class=DURATION, state_class=TOTAL_INC),

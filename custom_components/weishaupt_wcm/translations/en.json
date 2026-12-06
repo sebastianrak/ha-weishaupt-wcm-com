@@ -130,7 +130,19 @@
         "name": "Outdoor temperature"
       },
       "betriebsphase": {
-        "name": "Operating phase"
+        "name": "Operating phase",
+        "state": {
+          "burner_off": "Burner off",
+          "fan_standstill_check": "Fan standstill check",
+          "reaching_prepurge_speed": "Reaching pre-purge speed",
+          "prepurge": "Pre-purge",
+          "reaching_ignition_speed": "Reaching ignition speed",
+          "ignition": "Ignition",
+          "burner_on": "Burner running",
+          "gas_valve_relay_check": "Gas valve relay check",
+          "postpurge": "Post-purge",
+          "other": "Other phase"
+        }
       },
       "betriebsstunden": {
         "name": "Burner operating hours"

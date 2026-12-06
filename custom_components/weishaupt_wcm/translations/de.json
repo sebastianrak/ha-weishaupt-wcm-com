@@ -130,7 +130,19 @@
         "name": "Außentemperatur"
       },
       "betriebsphase": {
-        "name": "Betriebsphase"
+        "name": "Betriebsphase",
+        "state": {
+          "burner_off": "Brenner aus",
+          "fan_standstill_check": "Ruhestandskontrolle Gebläse",
+          "reaching_prepurge_speed": "Vorbelüftungsdrehzahl erreichen",
+          "prepurge": "Vorbelüftung",
+          "reaching_ignition_speed": "Zünddrehzahl erreichen",
+          "ignition": "Zündung",
+          "burner_on": "Brenner in Betrieb",
+          "gas_valve_relay_check": "Relaiskontrolle Gasventile",
+          "postpurge": "Nachbelüftung",
+          "other": "Sonstige Phase"
+        }
       },
       "betriebsstunden": {
         "name": "Betriebsstunden Brenner"
