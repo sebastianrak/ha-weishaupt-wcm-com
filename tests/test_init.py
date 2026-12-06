@@ -128,6 +128,38 @@ async def test_entities(hass: HomeAssistant, fake) -> None:
     assert not any("status" in i for i in ids)
 
 
+async def test_operating_phase_text(hass: HomeAssistant, fake) -> None:
+    hass.config.language = "de"
+    entry = await _setup(hass)
+    entity_id = "sensor.warmeerzeuger_betriebsphase"
+    state = hass.states.get(entity_id)
+    assert state.state == "burner_off"
+    assert state.attributes["device_class"] == "enum"
+    assert state.attributes["rohwert"] == 0
+
+    coordinator = entry.runtime_data
+    # 6 = Brenner in Betrieb; nicht dokumentierte Werte landen auf "other", Rohwert bleibt lesbar
+    for raw, expected in ((6, "burner_on"), (8, "postpurge"), (13, "other")):
+        fake.values[(10, 0, 373)] = raw
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        state = hass.states.get(entity_id)
+        assert state.state == expected
+        assert state.attributes["rohwert"] == raw
+
+
+async def test_operating_phase_numeric_for_oil(hass: HomeAssistant, fake) -> None:
+    """Für WTC-O ist keine geprüfte Zuordnung bekannt: Zahl bleibt Zahl."""
+    fake.values[(10, 0, 373)] = 12
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="192.168.1.50", data={**DATA, "generators": [[0, 61490]]})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    state = hass.states.get("sensor.heat_generator_operating_phase")
+    assert state.state == "12"
+    assert "options" not in state.attributes
+
+
 async def test_german_names(hass: HomeAssistant, fake) -> None:
     hass.config.language = "de"
     await _setup(hass)

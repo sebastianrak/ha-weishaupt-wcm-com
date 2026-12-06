@@ -41,11 +41,25 @@ class BoundPoint:
         return f"{prefix}_{self.busk}"
 
 
-def bind_points(generators: list[int], circuits: list[int]) -> list[BoundPoint]:
+def _applies(point: DataPoint, software: int | None) -> bool:
+    if point.software is not None and software not in point.software:
+        return False
+    return point.not_software is None or software not in point.not_software
+
+
+def bind_points(
+    generators: list[int],
+    circuits: list[int],
+    generator_software: dict[int, int] | None = None,
+) -> list[BoundPoint]:
     """Datenpunkte für alle gefundenen Geräte erzeugen."""
+    software = generator_software or {}
     bound: list[BoundPoint] = []
     for point in DATAPOINTS:
-        busks = generators if point.scope is Scope.GENERATOR else circuits
+        if point.scope is Scope.GENERATOR:
+            busks = [b for b in generators if _applies(point, software.get(b))]
+        else:
+            busks = circuits
         bound.extend(BoundPoint(point, busk) for busk in busks)
     return bound
 
