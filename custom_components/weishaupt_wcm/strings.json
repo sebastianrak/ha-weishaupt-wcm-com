@@ -267,6 +267,21 @@
       },
       "zirkulationstemperatur": {
         "name": "Circulation temperature"
+      },
+      "heizprogramm_1": {
+        "name": "Heating program 1"
+      },
+      "heizprogramm_2": {
+        "name": "Heating program 2"
+      },
+      "heizprogramm_3": {
+        "name": "Heating program 3"
+      },
+      "warmwasserprogramm": {
+        "name": "Hot water program"
+      },
+      "zirkulationsprogramm": {
+        "name": "Circulation program"
       }
     },
     "switch": {
@@ -284,6 +299,50 @@
     },
     "invalid_option": {
       "message": "Unknown option: {option}"
+    },
+    "schedule_invalid_time": {
+      "message": "Invalid time \"{value}\". Use HH:MM in 15-minute steps (00:00 to 24:00)."
+    },
+    "schedule_invalid_cycle": {
+      "message": "Invalid cycle \"{value}\". Use HH:MM-HH:MM with the switch-on time before the switch-off time."
+    },
+    "schedule_too_many_cycles": {
+      "message": "{value} cycles given, but the controller stores at most three per day."
+    },
+    "schedule_overlap": {
+      "message": "Cycles overlap: {value}."
+    },
+    "not_a_schedule": {
+      "message": "{entity} is not a time program of this integration."
+    }
+  },
+  "services": {
+    "set_schedule": {
+      "name": "Set time program",
+      "description": "Sets the switching times of a time program for one or more weekdays. Existing cycles of these days are replaced.",
+      "fields": {
+        "days": {
+          "name": "Weekdays",
+          "description": "Days that get these switching times."
+        },
+        "cycles": {
+          "name": "Cycles",
+          "description": "Up to three cycles as HH:MM-HH:MM in 15-minute steps, for example 06:30-21:30. An empty list clears the day."
+        }
+      }
+    }
+  },
+  "selector": {
+    "weekday": {
+      "options": {
+        "monday": "Monday",
+        "tuesday": "Tuesday",
+        "wednesday": "Wednesday",
+        "thursday": "Thursday",
+        "friday": "Friday",
+        "saturday": "Saturday",
+        "sunday": "Sunday"
+      }
     }
   }
 }

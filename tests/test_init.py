@@ -5,13 +5,14 @@ from unittest.mock import patch
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.weishaupt_wcm.api import ScanResult, WcmAuthError, WcmBusyError
 from custom_components.weishaupt_wcm.const import DOMAIN
+from custom_components.weishaupt_wcm.schedule import encode_cycle, info_number
 
 VALUES = {
     (10, 0, 12): 40, (10, 0, 14): 540, (10, 0, 2): 410, (10, 0, 13): 400, (10, 0, 3101): 400,
@@ -22,6 +23,26 @@ VALUES = {
     (6, 1, 274): 11, (6, 1, 5): 210, (6, 1, 8): 170, (6, 1, 104): 0x40, (6, 1, 2585): 1,
     (6, 1, 17): None, (6, 1, 19): 550, (6, 1, 650): 400, (6, 1, 270): 120, (6, 1, 321): 1,
     (6, 1, 2586): 60, (6, 1, 4): 210, (6, 1, 2): 405,
+}
+
+EMPTY = encode_cycle(None)
+
+
+def _program(busk: int, program: str, weekdays: list, weekend: list) -> dict:
+    """Zeitprogramm wie am Gerät: drei Zyklen je Tag, nicht belegte sind leer (128/128)."""
+    values = {}
+    for day in range(7):
+        cycles = weekdays if day < 5 else weekend
+        for index in range(3):
+            raw = encode_cycle(cycles[index]) if index < len(cycles) else EMPTY
+            values[(6, busk, info_number(program, day, index))] = raw
+    return values
+
+
+# Heizprogramm 1 und 3 vorhanden; Heizprogramm 2, Warmwasser und Zirkulation antworten nicht
+SCHEDULES = {
+    **_program(1, "program_1", [(20, 46), (50, 58), (62, 86)], [(26, 86)]),
+    **_program(1, "program_3", [(26, 32), (48, 88)], [(26, 86)]),
 }
 
 DATA = {
@@ -235,3 +256,164 @@ async def test_pause_and_busy(hass: HomeAssistant, fake) -> None:
 async def test_unload(hass: HomeAssistant, fake) -> None:
     entry = await _setup(hass)
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+P1 = "sensor.heating_circuit_2_heating_program_1"
+P3 = "sensor.heating_circuit_2_heating_program_3"
+MONDAY = "2026-12-21 12:00:00+00:00"
+SATURDAY = "2026-12-26 12:00:00+00:00"
+
+
+async def test_schedule_sensors(hass: HomeAssistant, fake, freezer) -> None:
+    freezer.move_to(MONDAY)
+    fake.values.update(SCHEDULES)
+    fake.values[(6, 1, 104)] = 0  # Heizkreis mit Heiz-Betriebsart, Programm 1 gewählt
+    entry = await _setup(hass)
+
+    state = hass.states.get(P1)
+    assert state.state == "05:00-11:30, 12:30-14:30, 15:30-21:30"
+    assert state.attributes["monday"] == ["05:00-11:30", "12:30-14:30", "15:30-21:30"]
+    assert state.attributes["sunday"] == ["06:30-21:30"]
+    assert state.attributes["active"] is True
+    state = hass.states.get(P3)
+    assert state.state == "06:30-08:00, 12:00-22:00"
+    assert state.attributes["active"] is False
+    # Programme ohne Antwort werden nicht angelegt
+    assert hass.states.get("sensor.heating_circuit_2_heating_program_2") is None
+    assert hass.states.get("sensor.heating_circuit_2_hot_water_program") is None
+    assert entry.runtime_data.schedule_programs == {1: ["program_1", "program_3"]}
+
+    # Am Samstag zeigt der Zustand den Samstag
+    freezer.move_to(SATURDAY)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert _state(hass, P1) == "06:30-21:30"
+
+
+async def test_schedule_german_names(hass: HomeAssistant, fake) -> None:
+    hass.config.language = "de"
+    fake.values.update(SCHEDULES)
+    await _setup(hass)
+    state = hass.states.get("sensor.heizkreis_2_heizprogramm_3")
+    assert state is not None
+    assert state.attributes["friendly_name"] == "Heizkreis 2 Heizprogramm 3"
+    # Warmwasser-Betriebsart (Bit 0x40): ob ein Heizprogramm aktiv ist, lässt sich nur verneinen
+    assert state.attributes["active"] is False
+
+
+async def test_set_schedule(hass: HomeAssistant, fake, freezer) -> None:
+    freezer.move_to(MONDAY)
+    fake.values.update(SCHEDULES)
+    with patch("custom_components.weishaupt_wcm.coordinator.SCHEDULE_WRITE_PAUSE", 0):
+        entry = await _setup(hass)
+        fake.writes.clear()
+        await hass.services.async_call(
+            DOMAIN, "set_schedule",
+            {"entity_id": P3, "days": ["monday", "tuesday"], "cycles": ["06:30-21:30"]},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+    on = encode_cycle((26, 86))
+    # Je Tag nur die geänderten Zyklen, hinten beginnend: Zyklus 2 leeren, dann Zyklus 1 setzen
+    assert fake.writes == [
+        ((6, 1, 5649), EMPTY), ((6, 1, 5648), on),
+        ((6, 1, 5665), EMPTY), ((6, 1, 5664), on),
+    ]
+    state = hass.states.get(P3)
+    assert state.state == "06:30-21:30"
+    assert state.attributes["tuesday"] == ["06:30-21:30"]
+    assert state.attributes["wednesday"] == ["06:30-08:00", "12:00-22:00"]
+
+    # Gleiche Zeiten noch einmal: nichts zu schreiben
+    fake.writes.clear()
+    await hass.services.async_call(
+        DOMAIN, "set_schedule", {"entity_id": P3, "days": ["monday"], "cycles": ["06:30–21:30"]}, blocking=True
+    )
+    assert fake.writes == []
+
+    # Leere Liste leert den Tag
+    await hass.services.async_call(
+        DOMAIN, "set_schedule", {"entity_id": P3, "days": "monday", "cycles": []}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert fake.writes == [((6, 1, 5648), EMPTY)]
+    assert _state(hass, P3) == "off"
+    assert hass.states.get(P3).attributes["monday"] == []
+    assert entry.runtime_data.last_update_success
+
+
+async def test_set_schedule_reads_back_after_write(hass: HomeAssistant, fake, freezer) -> None:
+    """Nach dem Schreiben wird das Programm frisch gelesen; der Regler hat das letzte Wort."""
+    freezer.move_to(MONDAY)
+    fake.values.update(SCHEDULES)
+    entry = await _setup(hass)
+
+    async def ignoring_write(key, raw) -> None:
+        fake.writes.append((key, raw))  # Regler übernimmt den Wert nicht
+
+    fake.write = ignoring_write
+    with patch("custom_components.weishaupt_wcm.coordinator.SCHEDULE_WRITE_PAUSE", 0):
+        await hass.services.async_call(
+            DOMAIN, "set_schedule", {"entity_id": P3, "days": ["monday"], "cycles": ["06:30-21:30"]}, blocking=True
+        )
+        await hass.async_block_till_done()
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert _state(hass, P3) == "06:30-08:00, 12:00-22:00"
+
+
+@pytest.mark.parametrize(
+    ("days", "cycles"),
+    [
+        (["monday"], ["06:10-08:00"]),
+        (["monday"], ["08:00-06:00"]),
+        (["monday"], ["06:00-09:00", "08:00-10:00"]),
+        (["monday"], ["01:00-02:00", "03:00-04:00", "05:00-06:00", "07:00-08:00"]),
+    ],
+)
+async def test_set_schedule_rejects_invalid(hass: HomeAssistant, fake, days, cycles) -> None:
+    fake.values.update(SCHEDULES)
+    await _setup(hass)
+    fake.writes.clear()
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "set_schedule", {"entity_id": P3, "days": days, "cycles": cycles}, blocking=True
+        )
+    assert fake.writes == []
+
+
+async def test_set_schedule_wrong_entity_and_pause(hass: HomeAssistant, fake) -> None:
+    fake.values.update(SCHEDULES)
+    await _setup(hass)
+    fake.writes.clear()
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "set_schedule",
+            {"entity_id": "sensor.heat_generator_outdoor_temperature", "days": ["monday"], "cycles": []},
+            blocking=True,
+        )
+    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.wcm_com_pause_polling"}, blocking=True)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            DOMAIN, "set_schedule", {"entity_id": P3, "days": ["monday"], "cycles": []}, blocking=True
+        )
+    assert fake.writes == []
+
+
+async def test_schedule_polled_rarely(hass: HomeAssistant, fake) -> None:
+    fake.values.update(SCHEDULES)
+    entry = await _setup(hass)
+    coordinator = entry.runtime_data
+    seen: list[int] = []
+    original = fake.read
+
+    async def counting_read(keys):
+        seen.append(sum(1 for k in keys if k[2] >= 5136))
+        return await original(keys)
+
+    fake.read = counting_read
+    for _ in range(31):
+        await coordinator.async_refresh()
+    # 2 Programme x 21 Werte, genau einmal in 31 Abfragen (jede 30.)
+    assert sorted(seen)[-2:] == [0, 42]
+    assert seen.count(42) == 1

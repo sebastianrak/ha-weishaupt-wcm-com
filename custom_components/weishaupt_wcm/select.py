@@ -18,7 +18,7 @@ from .entity import WcmEntity
 FLAG_WW_MODE = 0x40
 
 
-def _is_ww_mode(coordinator: WcmCoordinator, bound: BoundPoint) -> bool:
+def is_ww_mode(coordinator: WcmCoordinator, bound: BoundPoint) -> bool:
     flags = coordinator.value((MT_FS, bound.busk, 104))
     return flags is not None and bool(flags & FLAG_WW_MODE) and bound.busk != 0
 
@@ -30,7 +30,7 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data
     async_add_entities(
-        WcmModeSelect(coordinator, bound, _is_ww_mode(coordinator, bound))
+        WcmModeSelect(coordinator, bound, is_ww_mode(coordinator, bound))
         for bound in coordinator.points
         if bound.point.kind is Kind.SELECT and coordinator.is_present(bound)
     )

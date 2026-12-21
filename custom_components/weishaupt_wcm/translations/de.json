@@ -267,6 +267,21 @@
       },
       "zirkulationstemperatur": {
         "name": "Zirkulationstemperatur"
+      },
+      "heizprogramm_1": {
+        "name": "Heizprogramm 1"
+      },
+      "heizprogramm_2": {
+        "name": "Heizprogramm 2"
+      },
+      "heizprogramm_3": {
+        "name": "Heizprogramm 3"
+      },
+      "warmwasserprogramm": {
+        "name": "Warmwasserprogramm"
+      },
+      "zirkulationsprogramm": {
+        "name": "Zirkulationsprogramm"
       }
     },
     "switch": {
@@ -284,6 +299,50 @@
     },
     "invalid_option": {
       "message": "Unbekannte Auswahl: {option}"
+    },
+    "schedule_invalid_time": {
+      "message": "Ungültige Uhrzeit „{value}“. Erwartet wird HH:MM im 15-Minuten-Raster (00:00 bis 24:00)."
+    },
+    "schedule_invalid_cycle": {
+      "message": "Ungültiger Zyklus „{value}“. Erwartet wird HH:MM-HH:MM, die Einschaltzeit liegt vor der Ausschaltzeit."
+    },
+    "schedule_too_many_cycles": {
+      "message": "{value} Zyklen angegeben, der Regler speichert höchstens drei je Tag."
+    },
+    "schedule_overlap": {
+      "message": "Zyklen überlappen sich: {value}."
+    },
+    "not_a_schedule": {
+      "message": "{entity} ist kein Zeitprogramm dieser Integration."
+    }
+  },
+  "services": {
+    "set_schedule": {
+      "name": "Zeitprogramm setzen",
+      "description": "Setzt die Schaltzeiten eines Zeitprogramms für einen oder mehrere Wochentage. Vorhandene Zyklen dieser Tage werden ersetzt.",
+      "fields": {
+        "days": {
+          "name": "Wochentage",
+          "description": "Tage, die diese Schaltzeiten erhalten."
+        },
+        "cycles": {
+          "name": "Zyklen",
+          "description": "Bis zu drei Zyklen als HH:MM-HH:MM im 15-Minuten-Raster, zum Beispiel 06:30-21:30. Eine leere Liste leert den Tag."
+        }
+      }
+    }
+  },
+  "selector": {
+    "weekday": {
+      "options": {
+        "monday": "Montag",
+        "tuesday": "Dienstag",
+        "wednesday": "Mittwoch",
+        "thursday": "Donnerstag",
+        "friday": "Freitag",
+        "saturday": "Samstag",
+        "sunday": "Sonntag"
+      }
     }
   }
 }

@@ -12,8 +12,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import Key, WcmBusyError, WcmClient, WcmError
-from .const import DOMAIN, SLOW_POLL_EVERY
+from .const import DOMAIN, SCHEDULE_POLL_EVERY, SLOW_POLL_EVERY
 from .datapoints import DATAPOINTS, DataPoint, Scope
+from .schedule import (
+    CYCLES_PER_DAY,
+    PROGRAMS,
+    Cycle,
+    day_keys,
+    day_raw_values,
+    decode_cycle,
+    program_keys,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -22,6 +31,8 @@ _LOGGER = logging.getLogger(__name__)
 MAX_FAILED_POLLS = 3
 MAX_MISSING = 3
 WRITE_READBACK_DELAY = 3.0
+# Pause zwischen den Schreibtelegrammen eines Zeitprogramms (ein Telegramm je Zyklus)
+SCHEDULE_WRITE_PAUSE = 1.0
 
 
 @dataclass(frozen=True)
@@ -92,6 +103,11 @@ class WcmCoordinator(DataUpdateCoordinator[dict[Key, int | None]]):
         self.paused = False
         self.hub_device_id: str | None = None
         self.present: set[Key] = set()
+        # Heizkreis (Buskennung) -> Zeitprogramme, die beim ersten Abruf Werte geliefert haben
+        self.schedule_programs: dict[int, list[str]] = {}
+        # Zähler statt Schalter: ein Schreiben während einer laufenden Abfrage geht so nicht verloren
+        self._schedule_requested = 0
+        self._schedule_read = 0
         self._probed = False
         self._cycle = 0
         self._failed_polls = 0
@@ -114,7 +130,39 @@ class WcmCoordinator(DataUpdateCoordinator[dict[Key, int | None]]):
                 continue
             if bound.key not in keys:
                 keys.append(bound.key)
+        if self._schedule_requested != self._schedule_read or self._cycle % SCHEDULE_POLL_EVERY == 0:
+            keys.extend(self._schedule_keys())
         return keys
+
+    @property
+    def circuits(self) -> list[int]:
+        """Buskennungen der Heizkreise, in der Reihenfolge der Datenpunkte."""
+        busks: list[int] = []
+        for bound in self.points:
+            if bound.point.scope is Scope.CIRCUIT and bound.busk not in busks:
+                busks.append(bound.busk)
+        return busks
+
+    def _schedule_keys(self) -> list[Key]:
+        return [
+            key
+            for busk, programs in self.schedule_programs.items()
+            for program in programs
+            for key in program_keys(busk, program)
+        ]
+
+    def schedule_day(self, busk: int, program: str, day: int) -> list[Cycle] | None:
+        """Belegte Zyklen eines Tages; None, solange nicht alle drei Werte gelesen sind."""
+        data = self.data or {}
+        cycles: list[Cycle] = []
+        for key in day_keys(busk, program, day):
+            raw = data.get(key)
+            if raw is None:
+                return None
+            cycle = decode_cycle(raw)
+            if cycle is not None:
+                cycles.append(cycle)
+        return sorted(cycles)
 
     async def _probe(self) -> dict[Key, int | None]:
         """Erster Abruf: Pflichtwerte und optionale Werte getrennt abfragen."""
@@ -135,6 +183,28 @@ class WcmCoordinator(DataUpdateCoordinator[dict[Key, int | None]]):
             len(self.present),
             len(optional),
         )
+        values.update(await self._probe_schedules())
+        return values
+
+    async def _probe_schedules(self) -> dict[Key, int | None]:
+        """Vorhandene Zeitprogramme je Heizkreis ermitteln und einmal vollständig lesen.
+
+        Zuerst nur der erste Wert jedes Programms: ein nicht vorhandenes Programm kostet so
+        eine Adresse statt 21 (viele unbekannte Adressen beantwortet das WCM-COM gar nicht).
+        """
+        values: dict[Key, int | None] = {}
+        self.schedule_programs = {}
+        for busk in self.circuits:
+            first = {program: program_keys(busk, program)[0] for program in PROGRAMS}
+            answered = await self.client.read(list(first.values()))
+            programs = [p for p, key in first.items() if answered.get(key) is not None]
+            if not programs:
+                continue
+            self.schedule_programs[busk] = programs
+            keys = [key for program in programs for key in program_keys(busk, program)]
+            part = await self.client.read(keys)
+            values.update({k: v for k, v in part.items() if v is not None})
+        _LOGGER.debug("Zeitprogramme vorhanden: %s", self.schedule_programs)
         return values
 
     async def _async_update_data(self) -> dict[Key, int | None]:
@@ -147,8 +217,10 @@ class WcmCoordinator(DataUpdateCoordinator[dict[Key, int | None]]):
                 self._probed = True
                 keys = list(values)
             else:
+                requested = self._schedule_requested
                 keys = self._keys_for_cycle()
                 values = await self.client.read(keys)
+                self._schedule_read = requested
         except WcmBusyError as err:
             self._failed_polls += 1
             if self.data is not None and self._failed_polls < MAX_FAILED_POLLS:
@@ -188,3 +260,32 @@ class WcmCoordinator(DataUpdateCoordinator[dict[Key, int | None]]):
     async def _delayed_refresh(self) -> None:
         await asyncio.sleep(WRITE_READBACK_DELAY)
         await self.async_request_refresh()
+
+    async def async_write_schedule(
+        self, busk: int, program: str, days: list[int], cycles: list[Cycle]
+    ) -> None:
+        """Schaltzeiten für die genannten Tage schreiben (ein Telegramm je geändertem Zyklus)."""
+        if self.paused:
+            raise WcmError("Abfrage ist pausiert, Schreiben gesperrt")
+        raws = day_raw_values(cycles)
+        written: dict[Key, int | None] = {}
+        try:
+            for day in days:
+                keys = day_keys(busk, program, day)
+                # Rückwärts schreiben: erst hintere Zyklen leeren bzw. setzen, dann den ersten
+                for index in reversed(range(CYCLES_PER_DAY)):
+                    key, raw = keys[index], raws[index]
+                    if self.value(key) == raw:
+                        continue
+                    if written:
+                        await asyncio.sleep(SCHEDULE_WRITE_PAUSE)
+                    await self.client.write(key, raw)
+                    written[key] = raw
+        finally:
+            # Auch nach einem Abbruch den geschriebenen Teil zeigen und frisch zurücklesen
+            if written:
+                self._schedule_requested += 1
+                self.async_set_updated_data({**(self.data or {}), **written})
+                self.config_entry.async_create_background_task(
+                    self.hass, self._delayed_refresh(), f"{DOMAIN}_refresh_after_write"
+                )

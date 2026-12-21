@@ -130,6 +130,16 @@ async def test_write(fake) -> None:
     assert fake.writes == [(6, 1, 5, 215), (10, 0, 3103, 0xFFFE)]
 
 
+async def test_write_schedule_bytes(fake) -> None:
+    """Zeitprogramm: Low-Byte = Aus, High-Byte = Ein; 128/128 = Zyklus leer."""
+    from custom_components.weishaupt_wcm.schedule import encode_cycle
+
+    client = _client(fake)
+    await client.write((6, 1, 5648), encode_cycle((26, 86)))
+    await client.write((6, 1, 5649), encode_cycle(None))
+    assert fake.writes == [(6, 1, 5648, 26 << 8 | 86), (6, 1, 5649, 128 << 8 | 128)]
+
+
 async def test_wrong_password(fake) -> None:
     with pytest.raises(api.WcmAuthError):
         await _client(fake, "falsch").scan()
