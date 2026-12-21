@@ -1,0 +1,27 @@
+set_schedule:
+  target:
+    entity:
+      integration: weishaupt_wcm
+      domain: sensor
+  fields:
+    days:
+      required: true
+      example: '["monday", "tuesday"]'
+      selector:
+        select:
+          multiple: true
+          translation_key: weekday
+          options:
+            - monday
+            - tuesday
+            - wednesday
+            - thursday
+            - friday
+            - saturday
+            - sunday
+    cycles:
+      required: true
+      example: '["06:30-08:30", "15:30-21:30"]'
+      selector:
+        text:
+          multiple: true

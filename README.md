@@ -15,6 +15,7 @@ Lokale Anbindung von Weishaupt-Heizungen über das Kommunikationsmodul **WCM-COM
 - Einrichtung komplett über die Oberfläche, mit Bus-Scan: Wärmeerzeuger und Heizkreise werden automatisch erkannt.
 - **Wärmeerzeuger (WTC-G / WTC-O):** Außen-, gedämpfte Außen-, Vorlauf-, Kessel-, Abgas- und Warmwassertemperatur, Wärmeanforderung, Laststellung, Betriebsphase (bei WTC-G im Klartext), Fehlercode, Flamme, Gasventile, Kesselpumpe, Heiz-/Warmwasserbetrieb, Störung, Brennerstarts, Betriebsstunden, Zeit seit Wartung. Fachmann-Parameter (P18–P52) nur lesend als Diagnose.
 - **Heizkreis (WCM-FS):** Betriebsart (Auswahl), Normal-/Absenk-Raumtemperatur, Warmwasser-Sollwerte, Normal-/Absenk-Vorlaufsoll, Steilheit, Raumfrost, Sommer/Winter-Umschaltung, Vorverlegung (einstellbar); Ist- und Sollwerte, Regelvariante, Heizkreis-Typ (lesend).
+- **Zeitprogramme:** Heizprogramm 1–3, Warmwasser- und Zirkulationsprogramm als Sensoren mit den Schaltzeiten der ganzen Woche; ändern per Aktion `weishaupt_wcm.set_schedule` (siehe [Zeitprogramme](#zeitprogramme)).
 - Werte, die das eigene Gerät nicht liefert (z. B. fehlender Raumfühler), werden nicht angelegt.
 - Robust gegen die Eigenheiten des Moduls: alle Zugriffe nacheinander, Wiederholung bei „server is busy“, Nullbytes und abgeschnittenem JSON, kurze Aussetzer werden überbrückt.
 - Schalter **„Abfrage pausieren“**: Das WCM-COM erlaubt nur einen angemeldeten Client. Solange Home Assistant abfragt, ist die Weboberfläche gesperrt. Pausieren gibt sie frei (Schreiben ist dann gesperrt).
@@ -53,6 +54,44 @@ Eine Karte nur mit Standardkarten liegt unter [`examples/dashboard-karte.yaml`](
 
 Ob die Auswahl als „Betriebsart“ oder „Betriebsart Warmwasser“ erscheint, ergibt sich aus dem Regler selbst (Infonummer 104, Bit 0x40), genau wie in der Weboberfläche.
 
+## Zeitprogramme
+
+Der Heizkreisregler speichert je Programm und Wochentag bis zu drei Zyklen (Ein/Aus) im 15-Minuten-Raster. Für jedes Programm, das der Regler beim Start liefert, legt die Integration einen Sensor an, zum Beispiel `sensor.heizkreis_2_heizprogramm_1`:
+
+- **Zustand:** die Zyklen von heute, etwa `05:00-11:30, 12:30-14:30, 15:30-21:30`; `off`, wenn für heute kein Zyklus hinterlegt ist.
+- **Attribute** `monday` … `sunday`: Liste der Zyklen je Tag. `active` zeigt, ob die Betriebsart des Heizkreises gerade dieses Programm gewählt hat (nur wo erkennbar).
+
+Die Programme werden beim Start und danach nur jede 30. Abfrage gelesen (bei 60 s also etwa alle 30 Minuten) sowie direkt nach dem Schreiben. Änderungen an der Bedieneinheit erscheinen deshalb verzögert.
+
+Schaltzeiten ändert die Aktion `weishaupt_wcm.set_schedule`. Sie ersetzt die Zyklen der genannten Tage; andere Tage bleiben unverändert:
+
+```yaml
+action: weishaupt_wcm.set_schedule
+target:
+  entity_id: sensor.heizkreis_2_heizprogramm_3
+data:
+  days: [monday, tuesday, wednesday, thursday, friday]
+  cycles: ["06:30-21:30"]
+```
+
+`cycles` nimmt bis zu drei Einträge `HH:MM-HH:MM` (00:00 bis 24:00), eine leere Liste leert den Tag. Zeiten außerhalb des Rasters, überlappende Zyklen und mehr als drei Zyklen werden abgelehnt, bevor etwas geschrieben wird. Die Aktion ändert nicht, welches Programm läuft; das bestimmt weiterhin die Betriebsart.
+
+Eine Wochenübersicht für das Dashboard, hier mit einer Markdown-Karte:
+
+```yaml
+type: markdown
+title: Heizprogramm 1
+content: >-
+  {% set tage = {'monday': 'Mo', 'tuesday': 'Di', 'wednesday': 'Mi', 'thursday': 'Do',
+  'friday': 'Fr', 'saturday': 'Sa', 'sunday': 'So'} %}
+  {% for key, name in tage.items() %}
+  **{{ name }}** {{ (state_attr('sensor.heizkreis_2_heizprogramm_1', key) or ['–']) | join(', ') }}
+
+  {% endfor %}
+```
+
+Das Telegrammformat stammt aus dem Seitenskript der Weboberfläche und ist an einer Anlage mit WCM-FS für die Heizprogramme bestätigt. Warmwasser- und Zirkulationsprogramm folgen demselben Schema, sind aber nicht am Gerät geprüft.
+
 ## Wie es funktioniert
 
 Die Weboberfläche des WCM-COM schickt JSON-Telegramme per `POST /parameter.json`:
@@ -83,7 +122,7 @@ MIT, siehe [LICENSE](LICENSE).
 
 ## English summary
 
-Local Home Assistant integration for Weishaupt heating systems with the **WCM-COM 1.0 home** communication module. It discovers the heat generator and heating circuits via a bus scan, exposes process values as sensors and binary sensors, and lets you set the values the module's own web interface offers on its "user" page (operating mode, room and hot water setpoints, heating curve, …). No cloud, no extra hardware.
+Local Home Assistant integration for Weishaupt heating systems with the **WCM-COM 1.0 home** communication module. It discovers the heat generator and heating circuits via a bus scan, exposes process values as sensors and binary sensors, and lets you set the values the module's own web interface offers on its "user" page (operating mode, room and hot water setpoints, heating curve, …). The controller's time programs (heating programs 1–3, hot water, circulation) appear as sensors with the weekly switching times and can be changed with the `weishaupt_wcm.set_schedule` action. No cloud, no extra hardware.
 
 Install via HACS (custom repository `https://github.com/sebastianrak/ha-weishaupt-wcm-com`, category *Integration*) or copy `custom_components/weishaupt_wcm` manually, restart, then add *Weishaupt WCM-COM* under *Settings → Devices & services*. Log out of the WCM-COM web interface first: the module accepts only one client at a time. Use the *Pause polling* switch to free the web interface temporarily.
 

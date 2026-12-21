@@ -113,6 +113,33 @@ Prozesswerte: 2586 gemischte Außentemperatur, 17 Raumtemperatur, 4 Vorlauf-Soll
 
 Konfiguration/Fachmann: 321 Regelvariante (0 Konstantvorlauf, 1 Witterung, 2 Witterung/Raum, 3 Raum), 2419 Heizkreis-Typ, 306 Reduziertbetrieb, 702 Frostheizgrenze, 2588 Raumthermostat.
 
+## Zeitprogramme (Modul 6)
+
+Abgeleitet aus `Form_Heizkreis_Zeitprogramm.js` und `Form_Hk_Zeit.xml`. Für die Heizprogramme an einer Anlage mit WCM-FS gelesen und geschrieben; Warmwasser- und Zirkulationsprogramm nicht am Gerät geprüft.
+
+**Infonummer** = 5136 + Programm-Offset + 16 × (Tag − 1) + Zyklus
+
+| Größe | Werte |
+|---|---|
+| Programm-Offset | 0 Heizprogramm 1 · 256 Heizprogramm 2 · 512 Heizprogramm 3 · 768 Warmwasser · 1536 Zirkulation |
+| Tag | 1 Mo … 7 So |
+| Zyklus | 0, 1, 2 (drei Ein/Aus-Paare je Tag) |
+
+Beispiele Heizprogramm 1: Mo 5136–5138, Di 5152–5154, …, So 5232–5234.
+
+**Wert** (Standard-Telegramm, Index 0): High-Byte = Einschaltzeit, Low-Byte = Ausschaltzeit, jeweils in Viertelstunden (`Stunde × 4 + Minute / 15`, 0–96). 128 in beiden Bytes = Zyklus leer.
+
+```json
+{"prot":"coco","telegramm":[[6,1,1,5200,0,0,46,20]]}
+```
+
+bedeutet für Heizkreis 2 (Buskennung 1), Heizprogramm 1, Freitag, Zyklus 1: Ein 05:00 (20), Aus 11:30 (46).
+
+- Schreiben: dasselbe Telegramm mit Befehl 2 und beiden Bytes, ein Telegramm je Zyklus.
+- Die Zeilen „Werktag“ und „Wochenende“ der Weboberfläche sind Eingabehilfen und haben keine eigenen Infonummern.
+- Der Regler speichert auch überlappende Zyklen; die Sperre dagegen sitzt im Skript der Weboberfläche. Die Integration prüft deshalb selbst.
+- Seitenaufruf der Oberfläche: `Form_Heizung/Form_Hk_Zeit.xml?Busk=<n>&SecP=<Programmname>`.
+
 ## Eigenheiten des Moduls
 
 - Nur ein angemeldeter Client gleichzeitig; ein offener Browser-Tab blockiert andere Zugriffe.

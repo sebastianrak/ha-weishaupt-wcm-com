@@ -14,6 +14,9 @@ MAX_SCAN_INTERVAL = 3600
 
 # Langsame Werte (Fachmann-/Konfigurationsparameter) nur jede n-te Abfrage lesen
 SLOW_POLL_EVERY = 10
+# Zeitprogramme (21 Werte je Programm) ändern sich selten: nur jede n-te Abfrage lesen,
+# außerdem einmal direkt nach dem Schreiben
+SCHEDULE_POLL_EVERY = 30
 
 # Modultypen laut Weboberfläche (webApp.js, TEL_MTYPE_*)
 MT_DIRECT = 0
@@ -30,3 +33,8 @@ SW_WTC_G = {61492, 61491, 61489, 61488}
 SW_WTC_O = {61493, 61490}
 
 MANUFACTURER = "Weishaupt"
+
+# Aktion zum Setzen von Schaltzeiten eines Zeitprogramms
+SERVICE_SET_SCHEDULE = "set_schedule"
+ATTR_DAYS = "days"
+ATTR_CYCLES = "cycles"
