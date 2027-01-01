@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Vorbereitung auf Home Assistant 2027.12: Geräteangaben werden nicht mehr als dict behandelt. Seit Home Assistant 2026.12 ist `DeviceInfo` eine Dataclass; das Entpacken (`**DeviceInfo`) und das nachträgliche Setzen per `info["via_device_id"]` sind abgekündigt und führten zu zwei Warnungen im Log. Keine Änderung an Geräten, Entitäten oder Zuständen.
+
 ## 1.2.0
 
 - Neu: Zeitprogramme des Heizkreisreglers. Je vorhandenem Programm (Heizprogramm 1–3, Warmwasser, Zirkulation) gibt es einen Sensor. Sein Zustand zeigt die Schaltzeiten von heute, die Attribute `monday` … `sunday` die ganze Woche; `active` zeigt, ob die Betriebsart gerade dieses Programm gewählt hat.

@@ -6,7 +6,7 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -179,6 +179,21 @@ async def test_operating_phase_numeric_for_oil(hass: HomeAssistant, fake) -> Non
     state = hass.states.get("sensor.heat_generator_operating_phase")
     assert state.state == "12"
     assert "options" not in state.attributes
+
+
+async def test_devices_and_no_deprecation(hass: HomeAssistant, fake, caplog) -> None:
+    """Kessel und Heizkreis hängen am WCM-COM; keine Abkündigungsmeldung zu DeviceInfo."""
+    entry = await _setup(hass)
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    hub = next(d for d in devices if (DOMAIN, f"{entry.entry_id}_wcm") in d.identifiers)
+    assert hub.model == "WCM-COM 1.0 home"
+    assert hub.configuration_url == "http://192.168.1.50"
+    children = [d for d in devices if d.id != hub.id]
+    assert len(children) == 2
+    assert all(d.via_device_id == hub.id for d in children)
+    assert {d.model for d in children} == {"WTC-G", "WCM-FS"}
+    reported = [r.getMessage() for r in caplog.records if r.name == "homeassistant.helpers.frame"]
+    assert not [m for m in reported if "weishaupt_wcm" in m], reported
 
 
 async def test_german_names(hass: HomeAssistant, fake) -> None:

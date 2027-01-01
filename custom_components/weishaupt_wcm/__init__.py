@@ -24,7 +24,7 @@ from .const import (
     SERVICE_SET_SCHEDULE,
 )
 from .coordinator import WcmConfigEntry, WcmCoordinator, bind_points
-from .entity import hub_device_info
+from .entity import hub_device_kwargs
 from .schedule import DAYS
 from .sensor import WcmScheduleSensor
 
@@ -88,7 +88,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: WcmConfigEntry) -> bool:
 
     # Das WCM-COM als übergeordnetes Gerät anlegen; Kessel und Heizkreis hängen daran.
     hub = dr.async_get(hass).async_get_or_create(
-        config_entry_id=entry.entry_id, **hub_device_info(coordinator)
+        config_entry_id=entry.entry_id, **hub_device_kwargs(coordinator)
     )
     coordinator.hub_device_id = hub.id
 
