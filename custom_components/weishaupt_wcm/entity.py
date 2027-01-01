@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.const import EntityCategory
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -11,15 +13,25 @@ from .coordinator import BoundPoint, WcmCoordinator
 from .datapoints import Scope
 
 
-def hub_device_info(coordinator: WcmCoordinator) -> DeviceInfo:
+def hub_device_kwargs(coordinator: WcmCoordinator) -> dict[str, Any]:
+    """Angaben zum WCM-COM als einfaches dict.
+
+    Dient sowohl für DeviceInfo als auch für den direkten Aufruf der Geräte-Registry.
+    DeviceInfo selbst wird nicht entpackt: ab Home Assistant 2026.12 ist es eine
+    Dataclass, das Entpacken ist abgekündigt (Ende mit 2027.12).
+    """
     entry = coordinator.config_entry
-    return DeviceInfo(
-        identifiers={(DOMAIN, f"{entry.entry_id}_wcm")},
-        name="WCM-COM",
-        manufacturer=MANUFACTURER,
-        model="WCM-COM 1.0 home",
-        configuration_url=f"http://{entry.data['host']}",
-    )
+    return {
+        "identifiers": {(DOMAIN, f"{entry.entry_id}_wcm")},
+        "name": "WCM-COM",
+        "manufacturer": MANUFACTURER,
+        "model": "WCM-COM 1.0 home",
+        "configuration_url": f"http://{entry.data['host']}",
+    }
+
+
+def hub_device_info(coordinator: WcmCoordinator) -> DeviceInfo:
+    return DeviceInfo(**hub_device_kwargs(coordinator))
 
 
 def _sw(coordinator: WcmCoordinator, conf_key: str, busk: int) -> int | None:
@@ -30,16 +42,14 @@ def _sw(coordinator: WcmCoordinator, conf_key: str, busk: int) -> int | None:
 
 
 def device_info_for(coordinator: WcmCoordinator, bound: BoundPoint) -> DeviceInfo:
-    info = _device_info(coordinator, bound)
-    if coordinator.hub_device_id:
-        info["via_device_id"] = coordinator.hub_device_id
-    return info
-
-
-def _device_info(coordinator: WcmCoordinator, bound: BoundPoint) -> DeviceInfo:
     entry = coordinator.config_entry
     # Die Weboberfläche zählt ab 1: Buskennung 1 = "Heizkreis 2"
     number = str(bound.busk + 1)
+    # via_device_id gleich beim Anlegen mitgeben statt nachträglich per info[...] zu setzen
+    # (als Dataclass erlaubt DeviceInfo das ab Home Assistant 2027.12 nicht mehr).
+    via: dict[str, Any] = {}
+    if coordinator.hub_device_id:
+        via["via_device_id"] = coordinator.hub_device_id
     if bound.point.scope is Scope.GENERATOR:
         sw = _sw(coordinator, CONF_GENERATORS, bound.busk)
         model = "WTC-G" if sw in SW_WTC_G else "WTC-O" if sw in SW_WTC_O else None
@@ -50,6 +60,7 @@ def _device_info(coordinator: WcmCoordinator, bound: BoundPoint) -> DeviceInfo:
             manufacturer=MANUFACTURER,
             model=model,
             sw_version=str(sw) if sw is not None else None,
+            **via,
         )
     sw = _sw(coordinator, CONF_CIRCUITS, bound.busk)
     return DeviceInfo(
@@ -59,6 +70,7 @@ def _device_info(coordinator: WcmCoordinator, bound: BoundPoint) -> DeviceInfo:
         manufacturer=MANUFACTURER,
         model="WCM-FS",
         sw_version=str(sw) if sw is not None else None,
+        **via,
     )
 
 
